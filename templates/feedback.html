@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% set active = "feedback" %}
+{% block title %}Feedback · Taskora{% endblock %}
+{% block page_title %}Feedback{% endblock %}
+
+{% block head %}
+<style>
+  .feedback-wrap {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .feedback-wrap h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
+  .feedback-wrap p  { color: var(--text-muted); font-size: 13px; margin-bottom: 28px; }
+
+  .fb-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+  }
+
+  /* Star rating */
+  .stars-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  /* RTL trick for CSS-only hover */
+  .star-group {
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 6px;
+  }
+  .star-group input { display: none; }
+  .star-group label {
+    font-size: 2rem;
+    color: var(--border);
+    cursor: pointer;
+    transition: color .15s;
+  }
+  .star-group label:hover,
+  .star-group label:hover ~ label,
+  .star-group input:checked ~ label {
+    color: var(--warning);
+  }
+
+  textarea.input { min-height: 120px; resize: vertical; }
+
+  .submitted-state {
+    display: none;
+    text-align: center;
+    padding: 48px 20px;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .submitted-state .big { font-size: 3.5rem; }
+  .submitted-state h3  { font-size: 1.3rem; font-weight: 700; }
+  .submitted-state p   { color: var(--text-muted); font-size: 13px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="feedback-wrap">
+  <h2>Share Your Experience</h2>
+  <p>Your feedback helps us make Taskora better for everyone.</p>
+
+  <div class="fb-card">
+    <!-- Form state -->
+    <div id="fb-form">
+      <div class="form-group">
+        <label class="form-label">Your Name</label>
+        <input class="input" id="fb-name" placeholder="e.g. Rahul Sharma">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Rate Us</label>
+        <div class="star-group">
+          <input type="radio" name="star" id="s5" value="5"><label for="s5">★</label>
+          <input type="radio" name="star" id="s4" value="4"><label for="s4">★</label>
+          <input type="radio" name="star" id="s3" value="3"><label for="s3">★</label>
+          <input type="radio" name="star" id="s2" value="2"><label for="s2">★</label>
+          <input type="radio" name="star" id="s1" value="1"><label for="s1">★</label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">What do you think of Taskora?</label>
+        <textarea class="input" id="fb-text" placeholder="Write your feedback here…"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Which feature do you like most?</label>
+        <select class="select-input" id="fb-feature">
+          <option value="">Select a feature…</option>
+          <option>Task Manager</option>
+          <option>Habit Tracker</option>
+          <option>Reminders</option>
+          <option>Pomodoro Timer</option>
+          <option>Affirmations</option>
+          <option>Talk to Future Self</option>
+          <option>Dashboard</option>
+        </select>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%" onclick="submitFeedback()">
+        <i class="fas fa-paper-plane"></i> Submit Feedback
+      </button>
+    </div>
+
+    <!-- Success state -->
+    <div class="submitted-state" id="fb-success">
+      <div class="big">🎉</div>
+      <h3>Thank you for your feedback!</h3>
+      <p>We really appreciate you taking the time to share your thoughts.</p>
+      <button class="btn btn-ghost" onclick="resetFeedback()">Submit Another</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function submitFeedback() {
+  const name    = document.getElementById('fb-name').value.trim();
+  const text    = document.getElementById('fb-text').value.trim();
+  const rating  = document.querySelector('input[name="star"]:checked');
+  const feature = document.getElementById('fb-feature').value;
+
+  if (!name || !text) {
+    showToast('Please enter your name and feedback.', 'error');
+    return;
+  }
+
+  // Save to localStorage (would be API call in production)
+  const fb = { name, text, rating: rating ? rating.value : null, feature, date: new Date().toISOString() };
+  const all = JSON.parse(localStorage.getItem('taskora_feedback') || '[]');
+  all.push(fb);
+  localStorage.setItem('taskora_feedback', JSON.stringify(all));
+
+  document.getElementById('fb-form').style.display    = 'none';
+  document.getElementById('fb-success').style.display = 'flex';
+  showToast('Feedback submitted! Thank you 🙏');
+}
+
+function resetFeedback() {
+  document.getElementById('fb-name').value  = '';
+  document.getElementById('fb-text').value  = '';
+  document.getElementById('fb-feature').value = '';
+  document.querySelectorAll('input[name="star"]').forEach(r => r.checked = false);
+  document.getElementById('fb-form').style.display    = 'block';
+  document.getElementById('fb-success').style.display = 'none';
+}
+</script>
+{% endblock %}

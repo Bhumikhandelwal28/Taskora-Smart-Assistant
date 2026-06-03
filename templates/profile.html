@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+{% set active = "profile" %}
+{% block title %}Profile · Taskora{% endblock %}
+{% block page_title %}My Profile{% endblock %}
+
+{% block head %}
+<style>
+  .profile-wrap {
+    max-width: 800px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* ── Header card ── */
+  .profile-header-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .avatar-wrap { position: relative; flex-shrink: 0; }
+  .profile-avatar {
+    width: 90px; height: 90px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid var(--primary);
+  }
+  .avatar-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .upload-label {
+    font-size: 12px;
+    color: var(--primary);
+    cursor: pointer;
+    font-weight: 600;
+    text-align: center;
+  }
+  .upload-label:hover { text-decoration: underline; }
+
+  .profile-title h2 { font-size: 1.4rem; font-weight: 700; }
+  .profile-title p  { color: var(--text-muted); font-size: 13px; margin-top: 3px; }
+
+  /* ── Section cards ── */
+  .profile-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+  .section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .section-head h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .detail-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .detail-row:last-child { border-bottom: none; }
+  .detail-label { color: var(--text-muted); width: 130px; flex-shrink: 0; font-size: 13px; }
+  .detail-value { color: var(--text); flex: 1; }
+
+  /* ── Stats row ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .stat-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+  }
+  .stat-box .val { font-size: 1.8rem; font-weight: 700; color: var(--primary); }
+  .stat-box .lbl { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+  /* ── Edit modal overrides (use base modal + extra styles) ── */
+  .modal-box input,
+  .modal-box textarea,
+  .modal-box select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    padding: 9px 13px;
+    outline: none;
+    width: 100%;
+    margin-top: 4px;
+    transition: border .18s;
+  }
+  .modal-box input:focus,
+  .modal-box textarea:focus { border-color: var(--primary); }
+  .modal-box textarea { min-height: 90px; resize: vertical; }
+  .modal-box label { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; margin-top: 12px; display: block; }
+
+  @media (max-width: 600px) {
+    .stats-row { grid-template-columns: 1fr; }
+    .profile-header-card { flex-direction: column; text-align: center; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<form id="profileForm"
+      action="{{ url_for('profile_bp.update_profile') }}"
+      method="POST"
+      enctype="multipart/form-data">
+
+  <!-- Hidden fields posted to Flask -->
+  <input type="hidden" name="full_name"      id="fullNameField"     value="{{ user.full_name or '' }}">
+  <input type="hidden" name="email"          id="emailField"        value="{{ user.email or '' }}">
+  <input type="hidden" name="dob"            id="dobField"          value="{{ user.dob or '' }}">
+  <input type="hidden" name="bio"            id="bioField"          value="{{ user.bio or '' }}">
+  <input type="hidden" name="existing_photo" id="existingPhotoField" value="{{ user.photo or '' }}">
+  <input type="hidden" name="remove_photo"   id="removePhotoField"  value="0">
+
+  <div class="profile-wrap">
+
+    <!-- ── Header ── -->
+    <div class="profile-header-card">
+      <div class="avatar-wrap">
+        <img id="profilePic" class="profile-avatar"
+     src="{{ url_for('static', filename=user.photo.replace('static/', '')) if user.photo else 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png' }}"
+     alt="Profile Picture">
+        <input type="file" id="picUpload" name="photo_file" accept="image/*" hidden>
+        <div class="avatar-actions">
+          <label for="picUpload" class="upload-label">📷 Change Photo</label>
+          <button type="button" class="btn btn-danger btn-sm" id="removePic">Remove</button>
+        </div>
+      </div>
+      <div class="profile-title">
+        <h2 id="profileName">{{ user.full_name or '(Add your name)' }}</h2>
+        <p id="profileEmailTop">{{ user.email or '(Add email)' }}</p>
+        <p style="margin-top:6px; font-size:12px; color:var(--text-muted)">
+          @{{ user.username }}
+        </p>
+      </div>
+    </div>
+
+    <!-- ── Personal Info ── -->
+    <div class="profile-section">
+      <div class="section-head">
+        <h3>Personal Information</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openModal('personal')">
+          <i class="fas fa-pen"></i> Edit
+        </button>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Username</span>
+        <span class="detail-value">{{ user.username }}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Full Name</span>
+        <span class="detail-value" id="profileFullName">{{ user.full_name or '(Not set)' }}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Date of Birth</span>
+        <span class="detail-value" id="profileDOB">{{ user.dob or '(Not set)' }}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Bio</span>
+        <span class="detail-value" id="profileBio">{{ user.bio or '(Write something about yourself)' }}</span>
+      </div>
+    </div>
+
+    <!-- ── Contact Info ── -->
+    <div class="profile-section">
+      <div class="section-head">
+        <h3>Contact Information</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openModal('contact')">
+          <i class="fas fa-pen"></i> Edit
+        </button>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Email</span>
+        <span class="detail-value" id="profileEmail">{{ user.email or '(Not set)' }}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Phone</span>
+        <span class="detail-value">{{ user.phone or '(Not set)' }}</span>
+      </div>
+    </div>
+
+    <!-- ── Stats ── -->
+    <div class="profile-section">
+      <div class="section-head"><h3>Productivity Stats</h3></div>
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="val" id="statTasks">–</div>
+          <div class="lbl">Tasks Completed</div>
+        </div>
+        <div class="stat-box">
+          <div class="val" id="statHabits">–</div>
+          <div class="lbl">Habits Tracked</div>
+        </div>
+        <div class="stat-box">
+          <div class="val" id="statReminders">–</div>
+          <div class="lbl">Reminders Set</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Danger zone ── -->
+    <div class="profile-section">
+      <div class="section-head"><h3>Account</h3></div>
+      <a href="{{ url_for('auth.logout') }}" class="btn btn-danger">
+        <i class="fas fa-sign-out-alt"></i> Log Out
+      </a>
+    </div>
+
+  </div><!-- end profile-wrap -->
+</form>
+
+<!-- Edit Modal (reuses base.html modal styles) -->
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-section-title">Edit</span>
+      <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="modal-fields"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" type="button" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" type="button" onclick="saveSection()">
+        <i class="fas fa-save"></i> Save
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const G = id => document.getElementById(id);
+
+let state = {
+  name:  "{{ user.full_name or '' }}",
+  email: "{{ user.email or '' }}",
+  dob:   "{{ user.dob or '' }}",
+  bio:   "{{ user.bio or '' }}"
+};
+
+// ── Render display ──────────────────────────
+function render() {
+  G('profileName').textContent      = state.name  || '(Add your name)';
+  G('profileFullName').textContent  = state.name  || '(Not set)';
+  G('profileEmailTop').textContent  = state.email || '(Add email)';
+  G('profileEmail').textContent     = state.email || '(Not set)';
+  G('profileDOB').textContent       = state.dob   || '(Not set)';
+  G('profileBio').textContent       = state.bio   || '(Write something about yourself)';
+}
+
+// ── Photo handling ──────────────────────────
+G('picUpload').addEventListener('change', function() {
+  const file = this.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => G('profilePic').src = e.target.result;
+  reader.readAsDataURL(file);
+  G('removePhotoField').value = '0';
+});
+
+G('removePic').addEventListener('click', () => {
+  G('profilePic').src = 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png';
+  G('picUpload').value = '';
+  G('removePhotoField').value = '1';
+  G('existingPhotoField').value = '';
+});
+
+// ── Modal ───────────────────────────────────
+let currentSection = '';
+
+function openModal(section) {
+  currentSection = section;
+  const fields = G('modal-fields');
+
+  if (section === 'personal') {
+    G('modal-section-title').textContent = 'Edit Personal Info';
+    fields.innerHTML = `
+      <div class="form-group">
+        <label>Full Name</label>
+        <input id="nameInput" type="text" value="${esc(state.name)}" placeholder="Your full name">
+      </div>
+      <div class="form-group">
+        <label>Date of Birth</label>
+        <input id="dobInput" type="date" value="${esc(state.dob)}">
+      </div>
+      <div class="form-group">
+        <label>Bio</label>
+        <textarea id="bioInput">${esc(state.bio)}</textarea>
+      </div>
+    `;
+  }
+
+  if (section === 'contact') {
+    G('modal-section-title').textContent = 'Edit Contact Info';
+    fields.innerHTML = `
+      <div class="form-group">
+        <label>Email</label>
+        <input id="emailInput" type="email" value="${esc(state.email)}" placeholder="your@email.com">
+      </div>
+    `;
+  }
+
+  document.getElementById('edit-modal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('edit-modal').classList.remove('open');
+}
+
+function saveSection() {
+  if (currentSection === 'personal') {
+    state.name  = G('nameInput').value.trim();
+    state.dob   = G('dobInput').value;
+    state.bio   = G('bioInput').value.trim();
+    G('fullNameField').value = state.name;
+    G('dobField').value      = state.dob;
+    G('bioField').value      = state.bio;
+  }
+  if (currentSection === 'contact') {
+    state.email = G('emailInput').value.trim();
+    G('emailField').value = state.email;
+  }
+  render();
+  closeModal();
+  G('profileForm').submit();
+}
+
+function esc(t) {
+  if (!t) return '';
+  return t.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'})[m]);
+}
+
+// ── Load stats from API ─────────────────────
+async function loadStats() {
+  try {
+    const [tr, hr] = await Promise.all([
+      fetch('/api/tasks').then(r=>r.json()),
+      fetch('/api/habits').then(r=>r.json()),
+    ]);
+    const remR = await fetch('/api/reminders').then(r=>r.json());
+    G('statTasks').textContent     = tr.success ? tr.tasks.filter(t=>t.status===1).length : '–';
+    G('statHabits').textContent    = hr.success ? hr.habits.length : '–';
+    G('statReminders').textContent = remR.success ? remR.reminders.length : '–';
+  } catch(e) {
+    ['statTasks','statHabits','statReminders'].forEach(id => G(id).textContent = '–');
+  }
+}
+
+render();
+loadStats();
+</script>
+{% endblock %}

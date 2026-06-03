@@ -1,0 +1,357 @@
+{% extends "base.html" %}
+{% set active = "future" %}
+{% block title %}Talk to Future Self · Taskora{% endblock %}
+{% block page_title %}Talk to Future Self{% endblock %}
+
+{% block head %}
+<link href="https://fonts.googleapis.com/css2?family=Homemade+Apple&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  .future-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  .future-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+  }
+  .future-panel h3 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mood-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .mood-chip {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all .2s;
+  }
+  .mood-chip:hover, .mood-chip.selected {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .lock-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  textarea.input { min-height: 160px; resize: vertical; }
+
+  /* Letter card (shown after submit) */
+  .letter-success {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 40px 20px;
+    gap: 14px;
+  }
+  .letter-success .big-emoji { font-size: 4rem; }
+  .letter-success h3 { font-size: 1.3rem; font-weight: 700; }
+  .letter-success p  { color: var(--text-muted); font-size: 13px; }
+
+  /* Saved letters list */
+  .letter-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: border-color .2s;
+  }
+  .letter-item:hover { border-color: var(--primary); }
+  .letter-item .li-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .letter-item .li-meta  { font-size: 12px; color: var(--text-muted); display: flex; gap: 12px; }
+
+  .locked-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(245,158,11,.15);
+    color: var(--warning);
+  }
+
+  /* Read modal */
+  .read-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.6);
+    backdrop-filter: blur(6px);
+    z-index: 200;
+    display: none; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .read-overlay.open { display: flex; }
+  .read-box {
+    background: #fffdf8;
+    border-radius: 20px;
+    padding: 40px;
+    max-width: 540px;
+    width: 100%;
+    color: #2e2e2e;
+    position: relative;
+    max-height: 85vh;
+    overflow-y: auto;
+    border: 2px solid #c4a97a;
+  }
+  .read-box .letter-font {
+    font-family: 'Homemade Apple', cursive;
+    font-size: 16px;
+    line-height: 1.9;
+    white-space: pre-wrap;
+  }
+  .read-box .read-meta {
+    font-family: sans-serif;
+    font-size: 12px;
+    color: #888;
+    margin-top: 20px;
+  }
+  .read-close {
+    position: absolute; top: 14px; right: 18px;
+    background: none; border: none; font-size: 22px;
+    cursor: pointer; color: #888;
+  }
+
+  .empty-letters {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .empty-letters i { font-size: 2.5rem; opacity:.3; display:block; margin-bottom:10px; }
+
+  @media (max-width: 700px) { .future-grid { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="max-width:960px;margin:0 auto;">
+  <div style="margin-bottom:24px;">
+    <h2 style="font-size:1.5rem;font-weight:700;">💌 Talk to Future Self</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:4px;">Write a message to your future self — sealed until the date you choose.</p>
+  </div>
+
+  <div class="future-grid">
+
+    <!-- Write Panel -->
+    <div class="future-panel" id="write-panel">
+      <h3>✍️ Write Your Letter</h3>
+
+      <div class="form-group">
+        <label class="form-label">Deliver on</label>
+        <input class="input" type="date" id="future-date">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Your Message</label>
+        <textarea class="input" id="message"
+          placeholder="Dear Future Me, I hope you're proud of how far we've come..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Your Mood Right Now</label>
+        <div class="mood-row">
+          <span class="mood-chip" onclick="toggleMood(this)">🌈 Hopeful</span>
+          <span class="mood-chip" onclick="toggleMood(this)">🥺 Anxious</span>
+          <span class="mood-chip" onclick="toggleMood(this)">🔥 Motivated</span>
+          <span class="mood-chip" onclick="toggleMood(this)">💫 Dreamy</span>
+          <span class="mood-chip" onclick="toggleMood(this)">😊 Content</span>
+          <span class="mood-chip" onclick="toggleMood(this)">💔 Heartbroken</span>
+        </div>
+      </div>
+
+      <div class="lock-row">
+        <input type="checkbox" id="lock-msg" style="width:auto;cursor:pointer;">
+        <label for="lock-msg" style="cursor:pointer;">🔒 Lock until future date</label>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%" onclick="sendLetter()">
+        <i class="fas fa-paper-plane"></i> Send to the Future 🚀
+      </button>
+
+      <!-- Success state -->
+      <div class="letter-success" id="letter-success">
+        <div class="big-emoji">💌</div>
+        <h3>Letter Sealed!</h3>
+        <p id="success-date"></p>
+        <p style="color:var(--accent)">Sealed with love 💖</p>
+        <button class="btn btn-ghost" onclick="resetForm()">Write Another</button>
+      </div>
+    </div>
+
+    <!-- Letters Panel -->
+    <div class="future-panel">
+      <h3>📬 Your Letters</h3>
+      <div id="letters-list"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Read Letter Modal -->
+<div class="read-overlay" id="read-overlay">
+  <div class="read-box">
+    <button class="read-close" onclick="closeRead()">×</button>
+    <div id="read-content"></div>
+    <div class="read-meta" id="read-meta"></div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:16px" onclick="downloadPDF()">
+      <i class="fas fa-download"></i> Download PDF
+    </button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STORE_KEY = 'taskora_future_letters';
+
+function loadLetters() {
+  return JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+}
+function saveLetters(letters) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(letters));
+}
+
+function toggleMood(el) { el.classList.toggle('selected'); }
+
+function sendLetter() {
+  const message    = document.getElementById('message').value.trim();
+  const futureDate = document.getElementById('future-date').value;
+  const locked     = document.getElementById('lock-msg').checked;
+  const moods      = [...document.querySelectorAll('.mood-chip.selected')].map(m => m.textContent);
+
+  if (!message || !futureDate) {
+    showToast('Please write a message and pick a future date.', 'error');
+    return;
+  }
+
+  const letter = { id: Date.now(), message, futureDate, locked, moods, createdAt: new Date().toISOString() };
+  const all = loadLetters();
+  all.push(letter);
+  saveLetters(all);
+
+  // Show success
+  document.getElementById('write-panel').querySelector('h3').style.display = 'none';
+  document.getElementById('write-panel').querySelectorAll('.form-group,.lock-row,button.btn').forEach(el => el.style.display='none');
+  const suc = document.getElementById('letter-success');
+  suc.style.display = 'flex';
+  document.getElementById('success-date').textContent = `Delivering on: ${futureDate}`;
+
+  renderLetters();
+  showToast('Letter sealed! 💌');
+}
+
+function resetForm() {
+  document.getElementById('message').value = '';
+  document.getElementById('future-date').value = '';
+  document.getElementById('lock-msg').checked = false;
+  document.querySelectorAll('.mood-chip').forEach(c => c.classList.remove('selected'));
+  document.getElementById('letter-success').style.display = 'none';
+  document.getElementById('write-panel').querySelector('h3').style.display = '';
+  document.getElementById('write-panel').querySelectorAll('.form-group,.lock-row').forEach(el => el.style.display='');
+  document.getElementById('write-panel').querySelector('button.btn').style.display = '';
+}
+
+function renderLetters() {
+  const letters = loadLetters();
+  const container = document.getElementById('letters-list');
+  if (!letters.length) {
+    container.innerHTML = `<div class="empty-letters"><i class="fas fa-envelope-open"></i><p>No letters yet.<br>Write your first one!</p></div>`;
+    return;
+  }
+  container.innerHTML = [...letters].reverse().map(l => {
+    const today = new Date().toISOString().split('T')[0];
+    const isLocked = l.locked && l.futureDate > today;
+    return `
+    <div class="letter-item" onclick="openLetter(${l.id})">
+      <div class="li-title">${l.locked ? '🔒' : '💌'} Letter to ${l.futureDate}
+        ${isLocked ? '<span class="locked-badge">Locked</span>' : ''}
+      </div>
+      <div class="li-meta">
+        <span>Written: ${new Date(l.createdAt).toLocaleDateString()}</span>
+        ${l.moods.length ? `<span>${l.moods.slice(0,2).join(' ')}</span>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+let currentLetter = null;
+function openLetter(id) {
+  const letter = loadLetters().find(l => l.id === id);
+  if (!letter) return;
+  currentLetter = letter;
+
+  const today = new Date().toISOString().split('T')[0];
+  const isLocked = letter.locked && letter.futureDate > today;
+  const content  = document.getElementById('read-content');
+  const meta     = document.getElementById('read-meta');
+
+  if (isLocked) {
+    content.innerHTML = `<p style="text-align:center;font-size:2rem;">🔒</p>
+      <p style="text-align:center;color:#888;font-family:sans-serif">
+        This letter is locked until <strong>${letter.futureDate}</strong>.<br>Come back then!
+      </p>`;
+    meta.textContent = '';
+  } else {
+    content.innerHTML = `
+      <p style="font-family:sans-serif;color:#888;margin-bottom:16px">To future me,</p>
+      <div class="letter-font">${letter.message}</div>
+      <p style="font-family:sans-serif;color:#888;margin-top:16px;text-align:right;">From past you.</p>`;
+    meta.textContent = `Written on ${new Date(letter.createdAt).toLocaleDateString()} · Moods: ${letter.moods.join(', ') || 'none'}`;
+  }
+  document.getElementById('read-overlay').classList.add('open');
+}
+function closeRead() { document.getElementById('read-overlay').classList.remove('open'); }
+
+function downloadPDF() {
+  if (!currentLetter) return;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p','mm','a4');
+  const margin = 18, w = doc.internal.pageSize.getWidth() - margin*2;
+  doc.setFillColor(255,250,230);
+  doc.roundedRect(10,10,doc.internal.pageSize.getWidth()-20,doc.internal.pageSize.getHeight()-20,4,4,'F');
+  doc.setFont('Times','italic'); doc.setFontSize(18);
+  doc.text('To future me,', margin, 30);
+  doc.setFontSize(13);
+  const lines = doc.splitTextToSize(currentLetter.message, w);
+  let y = 44;
+  lines.forEach(line => { doc.text(line, margin, y); y += 7; });
+  doc.setFontSize(14);
+  doc.text('From past you.', margin+w, y+8, {align:'right'});
+  doc.save('Letter_to_Future_Me.pdf');
+}
+
+// Set min date to tomorrow
+const dateInput = document.getElementById('future-date');
+const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+dateInput.min = tomorrow.toISOString().split('T')[0];
+
+renderLetters();
+</script>
+{% endblock %}

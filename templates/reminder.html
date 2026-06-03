@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% set active = "reminders" %}
+{% block title %}Reminders · Taskora{% endblock %}
+{% block page_title %}Reminders{% endblock %}
+
+{% block head %}
+<style>
+  .page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px; }
+  .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:24px; }
+  .stat-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 20px; }
+  .stat-box .lbl { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+  .stat-box .val { font-size:1.8rem; font-weight:700; margin-top:2px; }
+
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  .search-wrap { position:relative; flex:1; min-width:200px; }
+  .search-wrap i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:13px; }
+  .search-wrap input { padding-left:36px; }
+
+  .pills { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  .pill { padding:5px 13px; border-radius:999px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--surface2); color:var(--text-muted); cursor:pointer; transition:all .2s; }
+  .pill.active,.pill:hover { background:var(--primary-dim); border-color:var(--primary); color:var(--primary); }
+
+  .rem-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:16px; }
+
+  .rem-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; transition:all .2s; position:relative; }
+  .rem-card:hover { border-color:var(--primary); }
+  .rem-card.overdue { border-left:3px solid var(--danger); }
+  .rem-card.today { border-left:3px solid var(--warning); }
+  .rem-card.upcoming { border-left:3px solid var(--primary); }
+  .rem-card.done-card { opacity:.5; }
+
+  .rc-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px; }
+  .rc-title { font-size:1rem; font-weight:600; flex:1; }
+  .rc-actions { display:flex; gap:6px; opacity:0; transition:opacity .2s; }
+  .rem-card:hover .rc-actions { opacity:1; }
+
+  .rc-time { font-size:13px; color:var(--text-muted); display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  .rc-time.ov { color:var(--danger); }
+  .rc-time.tod { color:var(--warning); }
+
+  .time-pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; margin-top:4px; }
+  .time-pill.overdue { background:rgba(239,68,68,.15); color:var(--danger); }
+  .time-pill.today { background:rgba(245,158,11,.15); color:var(--warning); }
+  .time-pill.upcoming { background:rgba(79,142,247,.15); color:var(--primary); }
+  .time-pill.done { background:rgba(34,197,94,.15); color:var(--success); }
+
+  .empty { text-align:center; padding:60px 24px; color:var(--text-muted); grid-column:1/-1; }
+  .empty i { font-size:3rem; margin-bottom:12px; opacity:.3; display:block; }
+  @media(max-width:700px){ .stats-row{ grid-template-columns:1fr 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 style="font-size:1.5rem;font-weight:700;">Reminders</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:4px;">Never miss an important moment.</p>
+  </div>
+  <button class="btn btn-primary" onclick="openModal()"><i class="fas fa-plus"></i> New Reminder</button>
+</div>
+
+<div class="stats-row" id="stats-row"></div>
+
+<div class="toolbar">
+  <div class="search-wrap">
+    <i class="fas fa-search"></i>
+    <input class="input" id="q" placeholder="Search reminders…" oninput="render()">
+  </div>
+  <select class="select-input" style="width:auto" id="sort" onchange="render()">
+    <option value="time">By Time</option>
+    <option value="newest">Newest First</option>
+  </select>
+</div>
+
+<div class="pills">
+  <span class="pill active" onclick="setFilter('all',this)">All</span>
+  <span class="pill" onclick="setFilter('upcoming',this)">Upcoming</span>
+  <span class="pill" onclick="setFilter('today',this)">Today</span>
+  <span class="pill" onclick="setFilter('overdue',this)">Overdue</span>
+  <span class="pill" onclick="setFilter('done',this)">Done</span>
+</div>
+
+<div class="rem-grid" id="rem-grid"></div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-overlay" id="rem-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title-text">New Reminder</span>
+      <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="edit-id">
+    <div class="form-group">
+      <label class="form-label">Title *</label>
+      <input class="input" id="f-title" placeholder="What do you need to remember?">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Date & Time *</label>
+      <input class="input" type="datetime-local" id="f-dt">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Category</label>
+      <select class="select-input" id="f-cat">
+        <option>Personal</option><option>Work</option><option>Health</option><option>Finance</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveReminder()"><i class="fas fa-bell"></i> Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let reminders = [], activeFilter = 'all', notifTimers = [];
+
+async function load() {
+  const r = await fetch('/api/reminders');
+  const d = await r.json();
+  if (d.success) { reminders = d.reminders; render(); updateStats(); scheduleNotifs(); }
+}
+
+function updateStats() {
+  const now = new Date().toISOString();
+  const today = now.split('T')[0];
+  const total = reminders.length;
+  const upcoming = reminders.filter(r=>!r.is_done && r.reminder_datetime > now).length;
+  const overdue = reminders.filter(r=>!r.is_done && r.reminder_datetime.split('T')[0] < today).length;
+  const done = reminders.filter(r=>r.is_done).length;
+  document.getElementById('stats-row').innerHTML = `
+    <div class="stat-box"><div class="lbl">Total</div><div class="val">${total}</div></div>
+    <div class="stat-box"><div class="lbl">Upcoming</div><div class="val" style="color:var(--primary)">${upcoming}</div></div>
+    <div class="stat-box"><div class="lbl">Overdue</div><div class="val" style="color:var(--danger)">${overdue}</div></div>
+    <div class="stat-box"><div class="lbl">Done</div><div class="val" style="color:var(--success)">${done}</div></div>
+  `;
+}
+
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+
+function render() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const sort = document.getElementById('sort').value;
+  const now = new Date().toISOString();
+  const today = now.split('T')[0];
+
+  let list = reminders.filter(r => {
+    if (q && !r.title.toLowerCase().includes(q)) return false;
+    const dt = r.reminder_datetime.replace(' ','T');
+    const dtDate = dt.split('T')[0];
+    if (activeFilter==='upcoming') return !r.is_done && dt > now && dtDate > today;
+    if (activeFilter==='today') return !r.is_done && dtDate === today;
+    if (activeFilter==='overdue') return !r.is_done && dtDate < today;
+    if (activeFilter==='done') return !!r.is_done;
+    return true;
+  });
+
+  list.sort((a,b) => sort==='time'
+    ? a.reminder_datetime < b.reminder_datetime ? -1 : 1
+    : b.id - a.id);
+
+  if (!list.length) {
+    document.getElementById('rem-grid').innerHTML =
+      `<div class="empty"><i class="fas fa-bell"></i><p>No reminders found.</p>
+       <button class="btn btn-primary" style="margin-top:16px" onclick="openModal()">Add a reminder</button></div>`;
+    return;
+  }
+  document.getElementById('rem-grid').innerHTML = list.map(remCard).join('');
+}
+
+function remCard(r) {
+  const now = new Date().toISOString();
+  const today = now.split('T')[0];
+  const dt = r.reminder_datetime.replace(' ','T');
+  const dtDate = dt.split('T')[0];
+  const isOverdue = !r.is_done && dtDate < today;
+  const isToday = !r.is_done && dtDate === today;
+  const cardClass = r.is_done ? 'done-card' : isOverdue ? 'overdue' : isToday ? 'today' : 'upcoming';
+  const timeClass = isOverdue ? 'ov' : isToday ? 'tod' : '';
+  let pillClass='upcoming', pillText='Upcoming';
+  if (r.is_done) { pillClass='done'; pillText='Done'; }
+  else if (isOverdue) { pillClass='overdue'; pillText='⚠ Overdue'; }
+  else if (isToday) { pillClass='today'; pillText='Today'; }
+
+  const displayDt = new Date(dt).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+
+  return `
+  <div class="rem-card ${cardClass}" id="rc-${r.id}">
+    <div class="rc-head">
+      <div class="rc-title">${r.title}</div>
+      <div class="rc-actions">
+        ${!r.is_done?`
+          <button class="btn btn-success btn-icon btn-sm" onclick="markDone(${r.id})" title="Mark done"><i class="fas fa-check"></i></button>
+          <button class="btn btn-ghost btn-icon btn-sm" onclick="openEdit(${r.id})" title="Edit"><i class="fas fa-pen"></i></button>
+        `:''}
+        <button class="btn btn-danger btn-icon btn-sm" onclick="del(${r.id})"><i class="fas fa-trash"></i></button>
+      </div>
+    </div>
+    <div class="rc-time ${timeClass}"><i class="fas fa-clock"></i> ${displayDt}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <span class="badge badge-${(r.category||'personal').toLowerCase()}">${r.category||'Personal'}</span>
+      <span class="time-pill ${pillClass}">${pillText}</span>
+    </div>
+  </div>`;
+}
+
+async function markDone(id) {
+  await fetch(`/api/reminders/${id}/done`, {method:'POST'});
+  await load(); showToast('Reminder done! ✓');
+}
+
+async function del(id) {
+  if (!confirm('Delete this reminder?')) return;
+  await fetch(`/api/reminders/${id}`, {method:'DELETE'});
+  await load(); showToast('Deleted.','error');
+}
+
+function openModal() {
+  document.getElementById('modal-title-text').textContent = 'New Reminder';
+  document.getElementById('edit-id').value = '';
+  document.getElementById('f-title').value = '';
+  const now = new Date();
+  now.setMinutes(now.getMinutes()-now.getTimezoneOffset());
+  document.getElementById('f-dt').value = now.toISOString().slice(0,16);
+  document.getElementById('f-cat').value = 'Personal';
+  document.getElementById('rem-modal').classList.add('open');
+  document.getElementById('f-title').focus();
+}
+
+function openEdit(id) {
+  const r = reminders.find(x=>x.id===id);
+  if (!r) return;
+  document.getElementById('modal-title-text').textContent = 'Edit Reminder';
+  document.getElementById('edit-id').value = id;
+  document.getElementById('f-title').value = r.title;
+  document.getElementById('f-dt').value = r.reminder_datetime.replace(' ','T').slice(0,16);
+  document.getElementById('f-cat').value = r.category||'Personal';
+  document.getElementById('rem-modal').classList.add('open');
+}
+
+function closeModal() { document.getElementById('rem-modal').classList.remove('open'); }
+
+async function saveReminder() {
+  const title = document.getElementById('f-title').value.trim();
+  const dt = document.getElementById('f-dt').value;
+  if (!title || !dt) { showToast('Title and date/time required.','error'); return; }
+  const id = document.getElementById('edit-id').value;
+  const body = {
+    title,
+    reminder_datetime: dt.replace('T',' '),
+    category: document.getElementById('f-cat').value
+  };
+  const r = await fetch(id ? `/api/reminders/${id}` : '/api/reminders', {
+    method: id ? 'PUT' : 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  const d = await r.json();
+  if (d.success) { closeModal(); await load(); showToast(id?'Reminder updated!':'Reminder set! 🔔'); }
+  else showToast(d.error||'Error','error');
+}
+
+// ── Browser push notifications ────────────────
+function scheduleNotifs() {
+  notifTimers.forEach(clearTimeout);
+  notifTimers = [];
+  if (Notification.permission !== 'granted') {
+    Notification.requestPermission().catch(()=>{});
+    return;
+  }
+  const now = Date.now();
+  reminders.filter(r=>!r.is_done).forEach(r => {
+    const fire = new Date(r.reminder_datetime.replace(' ','T')).getTime();
+    const diff = fire - now;
+    if (diff > 0 && diff < 24*60*60*1000) {  // within next 24h
+      const t = setTimeout(() => {
+        new Notification('⏰ Taskora Reminder', {
+          body: r.title,
+          icon: '/static/images/icon.png'
+        });
+        showToast(`🔔 ${r.title}`);
+        load(); // refresh to show updated state
+      }, diff);
+      notifTimers.push(t);
+    }
+  });
+}
+
+document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
+load();
+</script>
+{% endblock %}

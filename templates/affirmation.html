@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% set active = "affirmation" %}
+{% block title %}Affirmations · Taskora{% endblock %}
+{% block page_title %}Daily Affirmations{% endblock %}
+
+{% block head %}
+<style>
+  .affirm-wrap {
+    max-width: 680px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .affirm-heading {
+    text-align: center;
+  }
+  .affirm-heading h2 { font-size: 1.6rem; font-weight: 700; }
+  .affirm-heading p  { color: var(--text-muted); font-size: 13px; margin-top: 4px; }
+
+  /* Mood pills */
+  .mood-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .mood-btn {
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: all .2s;
+    font-family: var(--font);
+  }
+  .mood-btn:hover, .mood-btn.active {
+    background: var(--primary-dim);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  /* Affirmation card */
+  .affirm-card {
+    background: linear-gradient(135deg, var(--surface), var(--surface2));
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 48px 40px;
+    text-align: center;
+    width: 100%;
+    min-height: 160px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .affirm-card::before {
+    content: '✨';
+    position: absolute;
+    font-size: 8rem;
+    opacity: .04;
+    top: -10px; right: -10px;
+  }
+  .affirm-text {
+    font-size: 1.35rem;
+    font-weight: 500;
+    line-height: 1.7;
+    color: var(--text);
+    transition: opacity .4s;
+  }
+  .affirm-text.fade { opacity: 0; }
+
+  /* Buttons row */
+  .affirm-btns {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* Music button */
+  .music-fab {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 1.2rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .2s;
+    z-index: 50;
+  }
+  .music-fab:hover { background: var(--primary-dim); border-color: var(--primary); }
+
+  /* Notification reminder */
+  .notif-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    font-size: 13px;
+    color: var(--text-muted);
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .notif-card i { color: var(--warning); font-size: 1.1rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="affirm-wrap">
+
+  <div class="affirm-heading">
+    <h2>🌼 Daily Affirmations</h2>
+    <p>A kind word to yourself, every single day.</p>
+  </div>
+
+  <!-- Mood selector -->
+  <div class="mood-row">
+    <button class="mood-btn" data-mood="general" onclick="selectMood('general',this)">🌟 General</button>
+    <button class="mood-btn" data-mood="happy"   onclick="selectMood('happy',this)">😊 Happy</button>
+    <button class="mood-btn" data-mood="sad"     onclick="selectMood('sad',this)">😔 Sad</button>
+    <button class="mood-btn" data-mood="anxious" onclick="selectMood('anxious',this)">😵 Anxious</button>
+    <button class="mood-btn" data-mood="motivated" onclick="selectMood('motivated',this)">🔥 Motivated</button>
+  </div>
+
+  <!-- Affirmation display -->
+  <div class="affirm-card">
+    <div class="affirm-text" id="affirm-text">Click below to receive your affirmation 🌟</div>
+  </div>
+
+  <!-- Buttons -->
+  <div class="affirm-btns">
+    <button class="btn btn-primary" onclick="newAffirmation()">
+      <i class="fas fa-sync"></i> New Affirmation
+    </button>
+    <button class="btn btn-ghost" onclick="copyAffirmation()">
+      <i class="fas fa-copy"></i> Copy
+    </button>
+  </div>
+
+  <!-- Notification info -->
+  <div class="notif-card">
+    <i class="fas fa-bell"></i>
+    <span>Daily affirmation notification is set for <strong>10:00 AM</strong> every day.</span>
+    <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="enableNotifs()">Enable</button>
+  </div>
+
+</div>
+
+<!-- Music FAB -->
+<button class="music-fab" id="music-fab" onclick="toggleMusic()" title="Background music">
+  🎵
+</button>
+
+<audio id="bgMusic" loop>
+  <source src="https://cdn.pixabay.com/audio/2023/03/02/audio_90cd15a0d4.mp3" type="audio/mpeg">
+</audio>
+<audio id="pingSound">
+  <source src="https://cdn.pixabay.com/audio/2022/03/15/audio_775f3490d3.mp3" type="audio/mpeg">
+</audio>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const all = {
+  general: [
+    "I am worthy of love and kindness.",
+    "Everything I need is already within me.",
+    "I choose peace over worry.",
+    "I am growing, evolving, and becoming my best self.",
+    "Today, I choose happiness and positivity.",
+    "My mind is calm, and my heart is at peace.",
+    "I let go of what I can't control.",
+    "I am doing my best, and that is enough.",
+    "I deserve rest, peace, and clarity.",
+    "Good things are coming my way.",
+    "I breathe in confidence and exhale fear.",
+    "My life is full of blessings, big and small.",
+    "I am grounded, mindful, and present.",
+    "I honor my feelings, and I honor myself.",
+    "I radiate love, light, and positivity."
+  ],
+  happy: [
+    "Your smile lights up the world! 🌈",
+    "Keep riding that joy wave!",
+    "Happiness looks good on you ✨",
+    "You are at your best when you are happy.",
+    "Let this joy carry you through the day!"
+  ],
+  sad: [
+    "It's okay to feel low — you're still amazing.",
+    "This too shall pass. Breathe through it.",
+    "You are not alone. You are deeply loved.",
+    "Every storm runs out of rain.",
+    "Be gentle with yourself today. 💙"
+  ],
+  anxious: [
+    "Breathe. You are safe right now.",
+    "Let go of what you cannot control.",
+    "You are doing better than you think.",
+    "One step at a time. That is enough.",
+    "Your feelings are valid, and you are capable."
+  ],
+  motivated: [
+    "You have the power to create change!",
+    "Every big achievement started with one small step.",
+    "Your effort today is building your tomorrow.",
+    "Push through — the best is yet to come. 🚀",
+    "You are unstoppable when you believe in yourself."
+  ]
+};
+
+let currentMood = 'general';
+
+function selectMood(mood, el) {
+  currentMood = mood;
+  document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  newAffirmation();
+}
+
+function newAffirmation() {
+  const list = all[currentMood] || all.general;
+  const text = list[Math.floor(Math.random() * list.length)];
+  const el = document.getElementById('affirm-text');
+  el.classList.add('fade');
+  setTimeout(() => {
+    el.textContent = text;
+    el.classList.remove('fade');
+    document.getElementById('pingSound').play().catch(()=>{});
+  }, 350);
+}
+
+function copyAffirmation() {
+  const text = document.getElementById('affirm-text').textContent;
+  navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard!'));
+}
+
+// Music
+let musicPlaying = false;
+function toggleMusic() {
+  const music = document.getElementById('bgMusic');
+  const fab   = document.getElementById('music-fab');
+  if (musicPlaying) {
+    music.pause();
+    fab.textContent = '🎵';
+    musicPlaying = false;
+  } else {
+    music.volume = 0.4;
+    music.play().then(() => {
+      fab.textContent = '⏸';
+      musicPlaying = true;
+    }).catch(() => showToast('Click again to play music.','error'));
+  }
+}
+
+// Notifications
+function enableNotifs() {
+  if (!('Notification' in window)) { showToast('Browser does not support notifications.','error'); return; }
+  Notification.requestPermission().then(p => {
+    if (p === 'granted') {
+      showToast('Notifications enabled! 🔔');
+      scheduleDailyNotif();
+    } else {
+      showToast('Permission denied.','error');
+    }
+  });
+}
+
+function scheduleDailyNotif() {
+  const now  = new Date();
+  const fire = new Date(); fire.setHours(10,0,0,0);
+  if (now > fire) fire.setDate(fire.getDate() + 1);
+  setTimeout(() => {
+    new Notification('🌞 Daily Affirmation', {
+      body: all.general[Math.floor(Math.random()*all.general.length)]
+    });
+  }, fire - now);
+}
+
+// Auto show on load
+window.addEventListener('load', newAffirmation);
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+# NLP
+spacy
+regex
+
+# Scheduling
+schedule
+
+# Database
+tinydb
+sqlite3  # Part of Python stdlib, kept here for reference
+
+# Notifications
+plyer
+pywhatkit
+twilio
+
+# Calendar Sync 
+google-api-python-client
+oauth2client
+
+# Analytics & Visualization
+pandas
+matplotlib
+
+# Web Backend & Frontend
+flask
+
+# Voice Input
+speechrecognition
+pyaudio  # For voice input
+
+# Testing
+pytest

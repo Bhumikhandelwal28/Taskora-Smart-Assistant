@@ -1,0 +1,155 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap");
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Poppins", sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(to bottom right, rgba(0,0,0,0.7), rgba(0,0,0,0.7)),
+         url('https://png.pngtree.com/thumb_back/fh260/back_our/20190628/ourmid/pngtree-blue-background-with-geometric-forms-image_280879.jpg') center/cover no-repeat;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .form-wrapper {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 40px;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 450px;
+      color: #fff;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+
+    .form-wrapper h2 {
+      text-align: center;
+      margin-bottom: 25px;
+      font-size: 2rem;
+    }
+
+    .form-group {
+      position: relative;
+      margin-bottom: 25px;
+    }
+
+    .form-group input {
+      width: 100%;
+      padding: 12px 15px;
+      background: transparent;
+      border: 2px solid #ccc;
+      border-radius: 8px;
+      color: #fff;
+      outline: none;
+    }
+
+    .form-group label {
+      position: absolute;
+      left: 15px;
+      top: 50%;
+      transform: translateY(-50%);
+      background-color: transparent;
+      padding: 0 5px;
+      color: #ccc;
+      transition: all 0.3s ease;
+      pointer-events: none;
+    }
+
+    .form-group input:focus + label,
+    .form-group input:valid + label {
+      top: -8px;
+      font-size: 0.75rem;
+      color: #fff;
+      background: #1f1f1f;
+    }
+
+    .form-group .eye-icon {
+      position: absolute;
+      top: 50%;
+      right: 15px;
+      transform: translateY(-50%);
+      cursor: pointer;
+      color: #ccc;
+    }
+
+    .submit-btn, .google-login-btn{
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background-color: #00c6ff;
+      color: #fff;
+      font-weight: 600;
+      margin-top: 10px;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+
+    .submit-btn:hover,
+    .google-login-btn:hover {
+      background-color: #008cba;
+    }
+
+    .google-login-btn {
+      background-color: #fff;
+      color: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 1px solid #ccc;
+    }
+
+    .google-icon {
+      width: 20px;
+      height: 20px;
+    }
+
+    .alt-option {
+      margin-top: 20px;
+      text-align: center;
+    }
+
+    .alt-option a {
+      color: #00c6ff;
+      text-decoration: none;
+    }
+
+    .alt-option a:hover {
+      text-decoration: underline;
+    }
+
+
+.flash-message {
+  color: #fff; /* white text for all messages */
+  background: rgba(255, 255, 255, 0.08); /* translucent background */
+  padding: 10px 15px;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 500;
+  margin-bottom: 15px;
+  animation: fadeIn 0.5s ease-in-out;
+}
+
+/* Optional different borders for message categories */
+.flash-message.error {
+  border: 1px solid rgba(255, 100, 100, 0.6); /* subtle red border for errors */
+}
+
+.flash-message.success {
+  border: 1px solid rgba(100, 255, 100, 0.6); /* subtle green border for success */
+}
+
+/* Smooth fade-in animation */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+    

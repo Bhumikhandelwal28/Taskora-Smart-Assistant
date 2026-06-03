@@ -1,0 +1,2 @@
+SECRET_KEY="f8a1d3c9e7b64d1a94f55b0d3a8c27f5"
+DATABASE = "taskora.db"

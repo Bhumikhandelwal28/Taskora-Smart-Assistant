@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+{% set active = "pomodoro" %}
+{% block title %}Pomodoro · Taskora{% endblock %}
+{% block page_title %}Pomodoro Timer{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  .pom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .pom-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+  .pom-card h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+    font-weight: 600;
+  }
+
+  /* Timer display */
+  .timer-display {
+    font-size: 5rem;
+    font-weight: 700;
+    text-align: center;
+    color: var(--primary);
+    letter-spacing: 2px;
+    margin: 10px 0 20px;
+  }
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .mode-tab {
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all .2s;
+  }
+  .mode-tab.active { background: var(--primary-dim); border-color: var(--primary); color: var(--primary); }
+
+  .pom-controls {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 16px;
+  }
+
+  .session-input input {
+    width: 100%;
+  }
+
+  /* Progress bar */
+  .prog-track {
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-top: 14px;
+  }
+  .prog-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 99px;
+    transition: width .4s ease;
+    width: 0%;
+  }
+
+  /* Streak */
+  .streak-num {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--warning);
+    text-align: center;
+  }
+  .streak-sub { text-align: center; color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+
+  /* History modal */
+  .hist-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.55);
+    backdrop-filter: blur(4px);
+    z-index: 200;
+    display: none; align-items: center; justify-content: center;
+  }
+  .hist-overlay.open { display: flex; }
+  .hist-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 26px;
+    width: 100%;
+    max-width: 440px;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .hist-list {
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hist-item {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  /* Goal section */
+  .goal-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+
+  @media (max-width: 700px) {
+    .pom-grid { grid-template-columns: 1fr; }
+    .timer-display { font-size: 3.5rem; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="max-width:900px; margin:0 auto;">
+  <div style="margin-bottom:24px;">
+    <h2 style="font-size:1.5rem;font-weight:700;">Pomodoro Timer 🍅</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:4px;">Stay focused, break wisely.</p>
+  </div>
+
+  <div class="pom-grid">
+
+    <!-- LEFT: Timer -->
+    <div>
+      <div class="pom-card" style="text-align:center;">
+        <div class="mode-tabs">
+          <span class="mode-tab active" onclick="setMode(25,'focus',this)">Focus 25m</span>
+          <span class="mode-tab" onclick="setMode(5,'short',this)">Short Break 5m</span>
+          <span class="mode-tab" onclick="setMode(15,'long',this)">Long Break 15m</span>
+        </div>
+        <div class="timer-display" id="timerDisplay">25:00</div>
+        <div class="pom-controls">
+          <button class="btn btn-primary" onclick="startTimer()"><i class="fas fa-play"></i> Start</button>
+          <button class="btn btn-ghost" onclick="stopTimer()"><i class="fas fa-pause"></i> Pause</button>
+          <button class="btn btn-ghost" onclick="resetTimer()"><i class="fas fa-redo"></i> Reset</button>
+        </div>
+        <div class="session-input">
+          <input class="input" id="sessionTitle" placeholder="What are you working on?">
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Stats -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <div class="pom-card">
+        <h3>🔥 Current Streak</h3>
+        <div class="streak-num" id="streakCount">0</div>
+        <div class="streak-sub">consecutive days</div>
+      </div>
+
+      <div class="pom-card">
+        <h3>📊 Weekly Goal</h3>
+        <div class="goal-row">
+          <span>Goal: <strong id="goalValue">10</strong> sessions</span>
+          <span id="completedCount" style="color:var(--primary);font-weight:700;">0 done</span>
+        </div>
+        <input class="input" type="number" id="goalInput" placeholder="Set goal (e.g. 10)"
+          onchange="setGoal()" style="margin-bottom:10px;">
+        <div class="prog-track"><div class="prog-fill" id="goalFill"></div></div>
+      </div>
+
+      <div class="pom-card">
+        <h3>📈 Weekly Summary</h3>
+        <canvas id="weeklyChart" height="160"></canvas>
+      </div>
+
+      <button class="btn btn-ghost" onclick="openHistory()" style="width:100%">
+        <i class="fas fa-history"></i> View Session History
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- History Modal -->
+<div class="hist-overlay" id="hist-overlay">
+  <div class="hist-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-weight:600;">Session History</span>
+      <button class="btn btn-ghost btn-sm" onclick="closeHistory()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="hist-list" id="hist-list"></div>
+  </div>
+</div>
+
+<audio id="dingSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3" preload="auto"></audio>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let timer, isRunning = false, seconds = 25 * 60, totalSeconds = 25 * 60;
+  let completedSessions = JSON.parse(localStorage.getItem('pom_sessions')) || [];
+  let goal = parseInt(localStorage.getItem('pom_goal')) || 10;
+  let chartInstance;
+
+  const timerEl  = document.getElementById('timerDisplay');
+  const progFill = document.getElementById('progFill');
+  const ding     = document.getElementById('dingSound');
+
+  function updateDisplay() {
+    const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const s = String(seconds % 60).padStart(2, '0');
+    timerEl.textContent = `${m}:${s}`;
+    const pct = ((totalSeconds - seconds) / totalSeconds) * 100;
+    progFill.style.width = pct + '%';
+  }
+
+  function setMode(mins, mode, el) {
+    stopTimer(); resetTimer();
+    totalSeconds = seconds = mins * 60;
+    updateDisplay();
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+  }
+
+  function startTimer() {
+    if (isRunning) return;
+    isRunning = true;
+    timer = setInterval(() => {
+      if (seconds > 0) {
+        seconds--; updateDisplay();
+      } else {
+        clearInterval(timer); isRunning = false;
+        ding.play();
+        saveSession();
+        showToast('Session complete! 🍅 Take a break.','success');
+      }
+    }, 1000);
+  }
+
+  function stopTimer()  { clearInterval(timer); isRunning = false; }
+  function resetTimer() { stopTimer(); seconds = totalSeconds; updateDisplay(); progFill.style.width='0%'; }
+
+  function saveSession() {
+    const title = document.getElementById('sessionTitle').value.trim() || 'Focus Session';
+    completedSessions.push({ title, date: new Date().toISOString() });
+    localStorage.setItem('pom_sessions', JSON.stringify(completedSessions));
+    document.getElementById('sessionTitle').value = '';
+    updateGoal(); updateStreak(); updateChart();
+  }
+
+  function setGoal() {
+    const v = parseInt(document.getElementById('goalInput').value);
+    if (!isNaN(v) && v > 0) {
+      goal = v;
+      localStorage.setItem('pom_goal', goal);
+      document.getElementById('goalValue').textContent = goal;
+      updateGoal();
+    }
+  }
+
+  function updateGoal() {
+    const done = completedSessions.length;
+    document.getElementById('completedCount').textContent = `${done} done`;
+    document.getElementById('goalValue').textContent = goal;
+    const pct = Math.min(100, (done / goal) * 100);
+    document.getElementById('goalFill').style.width = pct + '%';
+  }
+
+  function updateStreak() {
+    const dates = [...new Set(completedSessions.map(s => new Date(s.date).toDateString()))];
+    let streak = 0;
+    const today = new Date();
+    for (let i = 0; i < dates.length; i++) {
+      const d = new Date(today); d.setDate(today.getDate() - i);
+      if (dates.includes(d.toDateString())) streak++;
+      else break;
+    }
+    document.getElementById('streakCount').textContent = streak;
+  }
+
+  function updateChart() {
+    const days = [], counts = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const label = d.toLocaleDateString([], {weekday:'short'});
+      const count = completedSessions.filter(s =>
+        new Date(s.date).toDateString() === d.toDateString()
+      ).length;
+      days.push(label); counts.push(count);
+    }
+    const ctx = document.getElementById('weeklyChart').getContext('2d');
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: days,
+        datasets: [{
+          label: 'Sessions',
+          data: counts,
+          backgroundColor: 'rgba(79,142,247,0.5)',
+          borderColor: '#4f8ef7',
+          borderWidth: 2,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, ticks: { color:'#7a8fad', stepSize:1 }, grid: { color:'rgba(255,255,255,.04)' } },
+          x: { ticks: { color:'#7a8fad' }, grid: { display:false } }
+        }
+      }
+    });
+  }
+
+  function openHistory() {
+    const list = document.getElementById('hist-list');
+    list.innerHTML = '';
+    if (!completedSessions.length) {
+      list.innerHTML = '<div class="hist-item">No sessions yet. Start your first one! 🍅</div>';
+    } else {
+      [...completedSessions].reverse().forEach(s => {
+        const d = new Date(s.date);
+        const div = document.createElement('div');
+        div.className = 'hist-item';
+        div.textContent = `${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} — ${s.title}`;
+        list.appendChild(div);
+      });
+    }
+    document.getElementById('hist-overlay').classList.add('open');
+  }
+  function closeHistory() { document.getElementById('hist-overlay').classList.remove('open'); }
+
+  // Init
+  updateDisplay(); updateGoal(); updateStreak(); updateChart();
+</script>
+{% endblock %}

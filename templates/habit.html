@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% set active = "habits" %}
+{% block title %}Habits · Taskora{% endblock %}
+{% block page_title %}Habit Tracker{% endblock %}
+
+{% block head %}
+<style>
+  .page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px; }
+  .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:24px; }
+  .stat-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 20px; }
+  .stat-box .lbl { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+  .stat-box .val { font-size:1.8rem; font-weight:700; margin-top:2px; }
+
+  .habits-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:16px; }
+
+  .habit-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; transition:all .2s; }
+  .habit-card:hover { border-color:var(--primary); }
+  .habit-card.done { border-color:var(--success); background:rgba(34,197,94,.03); }
+
+  .hc-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .hc-name { font-size:1rem; font-weight:600; }
+
+  .streak-row { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+  .streak-ring { width:54px; height:54px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--surface2); flex-shrink:0; position:relative; }
+  .streak-ring svg { position:absolute; inset:0; transform:rotate(-90deg); }
+  .streak-ring .num { font-size:1.1rem; font-weight:700; color:var(--primary); position:relative; z-index:1; }
+  .streak-info .main { font-size:14px; font-weight:600; }
+  .streak-info .sub { font-size:12px; color:var(--text-muted); margin-top:2px; }
+
+  .mini-cal { display:flex; gap:3px; margin-bottom:14px; flex-wrap:wrap; }
+  .dot { width:11px; height:11px; border-radius:50%; background:var(--surface2); border:1px solid var(--border); }
+  .dot.marked { background:var(--success); border-color:var(--success); }
+  .dot.today-dot { border-color:var(--primary); border-width:2px; }
+
+  .hc-actions { display:flex; gap:8px; }
+  .empty { text-align:center; padding:60px 24px; color:var(--text-muted); grid-column:1/-1; }
+  .empty i { font-size:3rem; margin-bottom:12px; opacity:.3; display:block; }
+  @media(max-width:700px){ .stats-row{ grid-template-columns:1fr 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 style="font-size:1.5rem;font-weight:700;">My Habits</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:4px;">Build consistency, one day at a time.</p>
+  </div>
+  <button class="btn btn-primary" onclick="openModal()"><i class="fas fa-plus"></i> New Habit</button>
+</div>
+
+<div class="stats-row" id="stats-row"></div>
+<div class="habits-grid" id="habits-grid"></div>
+
+<!-- Add Modal -->
+<div class="modal-overlay" id="habit-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title">New Habit</span>
+      <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Habit Name *</label>
+      <input class="input" id="f-name" placeholder="e.g. Morning run, Read 10 pages…">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Repeat</label>
+      <select class="select-input" id="f-repeat" onchange="toggleCustom()">
+        <option value="daily">Every Day</option>
+        <option value="weekly">Every Week</option>
+        <option value="custom">Custom Days</option>
+      </select>
+    </div>
+    <div id="custom-wrap" style="display:none" class="form-group">
+      <label class="form-label">Choose Days</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+        <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;background:var(--surface2);border:1px solid var(--border);padding:6px 12px;border-radius:8px;">
+          <input type="checkbox" value="{{ day }}" class="day-cb"> {{ day }}
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="addHabit()"><i class="fas fa-fire"></i> Add Habit</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let habits = [];
+
+async function load() {
+  const r = await fetch('/api/habits');
+  const d = await r.json();
+  if (d.success) { habits = d.habits; render(); updateStats(); scheduleNotifs(); }
+}
+
+function updateStats() {
+  const total = habits.length;
+  const doneToday = habits.filter(h=>h.done_today).length;
+  const best = Math.max(0,...habits.map(h=>h.longest_streak||0));
+  const avg = total ? Math.round(habits.reduce((s,h)=>s+(h.streak||0),0)/total) : 0;
+  document.getElementById('stats-row').innerHTML = `
+    <div class="stat-box"><div class="lbl">Total Habits</div><div class="val">${total}</div></div>
+    <div class="stat-box"><div class="lbl">Done Today</div><div class="val" style="color:var(--success)">${doneToday}</div></div>
+    <div class="stat-box"><div class="lbl">Best Streak</div><div class="val" style="color:var(--warning)">🔥${best}</div></div>
+    <div class="stat-box"><div class="lbl">Avg Streak</div><div class="val">${avg}</div></div>
+  `;
+}
+
+function render() {
+  if (!habits.length) {
+    document.getElementById('habits-grid').innerHTML =
+      `<div class="empty"><i class="fas fa-fire"></i><p>No habits yet.</p>
+       <button class="btn btn-primary" style="margin-top:16px" onclick="openModal()">Build your first habit</button></div>`;
+    return;
+  }
+  document.getElementById('habits-grid').innerHTML = habits.map(habitCard).join('');
+}
+
+function habitCard(h) {
+  const streak = h.streak || 0;
+  const longest = h.longest_streak || 0;
+  const pct = Math.min(100, longest > 0 ? (streak / longest) * 100 : streak > 0 ? 100 : 0);
+  const circ = 2 * Math.PI * 22; // r=22
+  const dash = (pct / 100) * circ;
+
+  const today = new Date();
+  const marks = new Set(h.marks || []);
+  let dots = '';
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(today); d.setDate(d.getDate()-i);
+    const iso = d.toISOString().split('T')[0];
+    dots += `<div class="dot ${marks.has(iso)?'marked':''} ${i===0?'today-dot':''}" title="${iso}"></div>`;
+  }
+
+  const repeatLabel = h.repeat_type==='daily'?'Daily':h.repeat_type==='weekly'?'Weekly':(h.custom_days||'Custom');
+
+  return `
+  <div class="habit-card ${h.done_today?'done':''}" id="hc-${h.id}">
+    <div class="hc-top">
+      <div class="hc-name">${h.name}</div>
+      <span class="badge badge-personal" style="font-size:10px">${repeatLabel}</span>
+    </div>
+    <div class="streak-row">
+      <div class="streak-ring">
+        <svg width="54" height="54" viewBox="0 0 54 54">
+          <circle cx="27" cy="27" r="22" fill="none" stroke="var(--surface2)" stroke-width="4"/>
+          <circle cx="27" cy="27" r="22" fill="none" stroke="var(--primary)" stroke-width="4"
+            stroke-dasharray="${dash} ${circ}" stroke-linecap="round"/>
+        </svg>
+        <span class="num">${streak}</span>
+      </div>
+      <div class="streak-info">
+        <div class="main">🔥 ${streak}-day streak</div>
+        <div class="sub">Best: ${longest} days</div>
+        <div class="sub" style="color:${h.done_today?'var(--success)':'var(--text-muted)'}">
+          ${h.done_today ? '✓ Done today' : 'Not done yet'}
+        </div>
+      </div>
+    </div>
+    <div class="mini-cal">${dots}</div>
+    <div class="hc-actions">
+      ${!h.done_today
+        ? `<button class="btn btn-success" style="flex:1" onclick="markDone(${h.id})"><i class="fas fa-check"></i> Mark Done</button>`
+        : `<button class="btn btn-ghost" style="flex:1" disabled><i class="fas fa-check-circle"></i> Done Today</button>`
+      }
+      <button class="btn btn-danger btn-icon" onclick="delHabit(${h.id})"><i class="fas fa-trash"></i></button>
+    </div>
+  </div>`;
+}
+
+async function markDone(id) {
+  const r = await fetch(`/api/habits/${id}/mark`, {method:'POST'});
+  const d = await r.json();
+  if (d.success) { await load(); showToast('Habit done! 🔥 Keep it up!'); }
+  else showToast('Already marked today.','error');
+}
+
+async function delHabit(id) {
+  if (!confirm('Delete this habit and all its history?')) return;
+  await fetch(`/api/habits/${id}`, {method:'DELETE'});
+  await load(); showToast('Habit deleted.','error');
+}
+
+function openModal() {
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-repeat').value = 'daily';
+  document.getElementById('custom-wrap').style.display = 'none';
+  document.querySelectorAll('.day-cb').forEach(cb=>cb.checked=false);
+  document.getElementById('habit-modal').classList.add('open');
+  document.getElementById('f-name').focus();
+}
+function closeModal() { document.getElementById('habit-modal').classList.remove('open'); }
+function toggleCustom() {
+  document.getElementById('custom-wrap').style.display =
+    document.getElementById('f-repeat').value==='custom' ? 'block' : 'none';
+}
+
+async function addHabit() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { showToast('Please enter a habit name.','error'); return; }
+  const repeat_type = document.getElementById('f-repeat').value;
+  const custom_days = [...document.querySelectorAll('.day-cb:checked')].map(cb=>cb.value);
+  if (repeat_type==='custom' && !custom_days.length) { showToast('Select at least one day.','error'); return; }
+  const r = await fetch('/api/habits', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, repeat_type, custom_days})
+  });
+  const d = await r.json();
+  if (d.success) { closeModal(); await load(); showToast('Habit added!'); }
+  else showToast(d.error||'Error','error');
+}
+
+// ── Browser notifications for missed habits ───
+function scheduleNotifs() {
+  if (Notification.permission !== 'granted') {
+    Notification.requestPermission().catch(()=>{});
+    return;
+  }
+  // Remind at 9 PM if any habits not done today
+  const now = new Date();
+  const remind = new Date(now);
+  remind.setHours(21, 0, 0, 0);
+  const diff = remind - now;
+  if (diff > 0) {
+    setTimeout(() => {
+      const undone = habits.filter(h=>!h.done_today);
+      if (undone.length > 0) {
+        new Notification('Taskora Habit Reminder 🔥', {
+          body: `You have ${undone.length} habit(s) not done today: ${undone.slice(0,3).map(h=>h.name).join(', ')}`
+        });
+      }
+    }, diff);
+  }
+}
+
+document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
+load();
+</script>
+{% endblock %}

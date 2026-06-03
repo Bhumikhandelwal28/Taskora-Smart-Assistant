@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% set active = "tasks" %}
+{% block title %}Tasks · Taskora{% endblock %}
+{% block page_title %}Task Manager{% endblock %}
+
+{% block head %}
+<style>
+  .page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px; }
+  .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:24px; }
+  .stat-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 20px; }
+  .stat-box .lbl { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+  .stat-box .val { font-size:1.8rem; font-weight:700; margin-top:2px; }
+
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  .search-wrap { position:relative; flex:1; min-width:200px; }
+  .search-wrap i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:13px; }
+  .search-wrap input { padding-left:36px; }
+
+  .pills { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  .pill { padding:5px 13px; border-radius:999px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--surface2); color:var(--text-muted); cursor:pointer; transition:all .2s; }
+  .pill.active,.pill:hover { background:var(--primary-dim); border-color:var(--primary); color:var(--primary); }
+
+  .task-list { display:flex; flex-direction:column; gap:8px; }
+  .task-item { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 18px; display:flex; align-items:center; gap:14px; transition:all .2s; }
+  .task-item:hover { border-color:var(--primary); }
+  .task-item.done { opacity:.5; }
+  .task-item.done .t-title { text-decoration:line-through; color:var(--text-muted); }
+
+  .t-check { width:20px; height:20px; border-radius:50%; border:2px solid var(--border); cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; color:transparent; transition:all .2s; }
+  .t-check:hover { border-color:var(--success); color:var(--success); }
+  .task-item.done .t-check { background:var(--success); border-color:var(--success); color:#fff; }
+
+  .t-body { flex:1; min-width:0; }
+  .t-title { font-size:14px; font-weight:500; margin-bottom:4px; }
+  .t-meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .t-due { font-size:12px; color:var(--text-muted); }
+  .t-due.overdue { color:var(--danger); }
+
+  .t-actions { display:flex; gap:6px; opacity:0; transition:opacity .2s; }
+  .task-item:hover .t-actions { opacity:1; }
+
+  .sec-label { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--text-muted); padding:16px 0 8px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .sec-label::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .empty { text-align:center; padding:48px 24px; color:var(--text-muted); }
+  .empty i { font-size:3rem; margin-bottom:12px; opacity:.3; display:block; }
+  @media(max-width:700px){ .stats-row{ grid-template-columns:1fr 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 style="font-size:1.5rem;font-weight:700;">My Tasks</h2>
+    <p style="color:var(--text-muted);font-size:13px;margin-top:4px;">Everything you need to get done.</p>
+  </div>
+  <button class="btn btn-primary" onclick="openModal()"><i class="fas fa-plus"></i> New Task</button>
+</div>
+
+<div class="stats-row" id="stats-row"></div>
+
+<div class="toolbar">
+  <div class="search-wrap">
+    <i class="fas fa-search"></i>
+    <input class="input" id="q" placeholder="Search tasks…" oninput="render()">
+  </div>
+  <select class="select-input" style="width:auto" id="sort" onchange="render()">
+    <option value="newest">Newest First</option>
+    <option value="priority">By Priority</option>
+    <option value="due">By Due Date</option>
+  </select>
+</div>
+
+<div class="pills">
+  <span class="pill active" onclick="setFilter('all',this)">All</span>
+  <span class="pill" onclick="setFilter('today',this)">Due Today</span>
+  <span class="pill" onclick="setFilter('high',this)">High Priority</span>
+  <span class="pill" onclick="setFilter('Personal',this)">Personal</span>
+  <span class="pill" onclick="setFilter('Work',this)">Work</span>
+  <span class="pill" onclick="setFilter('Health',this)">Health</span>
+  <span class="pill" onclick="setFilter('Finance',this)">Finance</span>
+</div>
+
+<div id="task-container"></div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="task-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title-text">New Task</span>
+      <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <input type="hidden" id="edit-id">
+    <div class="form-group">
+      <label class="form-label">Title *</label>
+      <input class="input" id="f-title" placeholder="What needs to be done?">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Category</label>
+        <select class="select-input" id="f-cat">
+          <option>Personal</option><option>Work</option><option>Health</option><option>Finance</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Priority</label>
+        <select class="select-input" id="f-pri">
+          <option>Low</option><option selected>Medium</option><option>High</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Due Date</label>
+      <input class="input" type="date" id="f-due">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTask()"><i class="fas fa-save"></i> Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let tasks = [], filter = 'all';
+
+// ── Load ─────────────────────────────────────
+async function load() {
+  const r = await fetch('/api/tasks');
+  const d = await r.json();
+  if (d.success) { tasks = d.tasks; render(); updateStats(); }
+}
+
+function updateStats() {
+  const today = new Date().toISOString().split('T')[0];
+  const total = tasks.length;
+  const done = tasks.filter(t=>t.status===1).length;
+  const pending = tasks.filter(t=>t.status===0).length;
+  const overdue = tasks.filter(t=>t.status===0 && t.due_date && t.due_date < today).length;
+  document.getElementById('stats-row').innerHTML = `
+    <div class="stat-box"><div class="lbl">Total</div><div class="val">${total}</div></div>
+    <div class="stat-box"><div class="lbl">Pending</div><div class="val" style="color:var(--warning)">${pending}</div></div>
+    <div class="stat-box"><div class="lbl">Done</div><div class="val" style="color:var(--success)">${done}</div></div>
+    <div class="stat-box"><div class="lbl">Overdue</div><div class="val" style="color:var(--danger)">${overdue}</div></div>
+  `;
+}
+
+function setFilter(f, el) {
+  filter = f;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+
+function render() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const sort = document.getElementById('sort').value;
+  const today = new Date().toISOString().split('T')[0];
+  const pw = {High:0,Medium:1,Low:2};
+
+  let list = tasks.filter(t => {
+    if (q && !t.title.toLowerCase().includes(q)) return false;
+    if (filter==='today') return t.due_date===today && t.status===0;
+    if (filter==='high') return t.priority==='High' && t.status===0;
+    if (['Personal','Work','Health','Finance'].includes(filter)) return t.category===filter;
+    return true;
+  });
+
+  if (sort==='priority') list.sort((a,b)=>(pw[a.priority]||1)-(pw[b.priority]||1));
+  else if (sort==='due') list.sort((a,b)=>(a.due_date||'9999')<(b.due_date||'9999')?-1:1);
+  else list.sort((a,b)=>b.id-a.id);
+
+  const pending = list.filter(t=>t.status===0);
+  const done = list.filter(t=>t.status===1);
+  let html = '';
+
+  if (pending.length) {
+    html += `<div class="sec-label"><i class="fas fa-circle" style="color:var(--warning);font-size:8px"></i> Active (${pending.length})</div>`;
+    html += '<div class="task-list">'+pending.map(card).join('')+'</div>';
+  }
+  if (done.length) {
+    html += `<div class="sec-label"><i class="fas fa-check-circle" style="color:var(--success);font-size:8px"></i> Completed (${done.length})</div>`;
+    html += '<div class="task-list">'+done.map(card).join('')+'</div>';
+  }
+  if (!pending.length && !done.length) {
+    html = `<div class="empty"><i class="fas fa-tasks"></i><p>No tasks yet.</p>
+      <button class="btn btn-primary" style="margin-top:16px" onclick="openModal()">Add your first task</button></div>`;
+  }
+  document.getElementById('task-container').innerHTML = html;
+}
+
+function card(t) {
+  const today = new Date().toISOString().split('T')[0];
+  const ov = t.status===0 && t.due_date && t.due_date < today;
+  const due = t.due_date ? `<span class="t-due ${ov?'overdue':''}">${ov?'⚠ Overdue · ':''}${t.due_date}</span>` : '';
+  return `
+  <div class="task-item ${t.status===1?'done':''}" id="ti-${t.id}">
+    <div class="t-check" onclick="toggleDone(${t.id})">${t.status===1?'<i class="fas fa-check"></i>':''}</div>
+    <div class="t-body">
+      <div class="t-title">${t.title}</div>
+      <div class="t-meta">
+        <span class="badge badge-${(t.priority||'medium').toLowerCase()}">${t.priority||'Medium'}</span>
+        <span class="badge badge-${(t.category||'personal').toLowerCase()}">${t.category||'Personal'}</span>
+        ${due}
+      </div>
+    </div>
+    <div class="t-actions">
+      ${t.status===0?`<button class="btn btn-ghost btn-icon btn-sm" onclick="openEdit(${t.id})"><i class="fas fa-pen"></i></button>`:''}
+      <button class="btn btn-danger btn-icon btn-sm" onclick="del(${t.id})"><i class="fas fa-trash"></i></button>
+    </div>
+  </div>`;
+}
+
+// ── Actions ───────────────────────────────────
+async function toggleDone(id) {
+  await fetch(`/api/tasks/${id}/complete`, {method:'POST'});
+  await load(); showToast('Task completed! ✓');
+}
+
+async function del(id) {
+  if (!confirm('Delete this task?')) return;
+  await fetch(`/api/tasks/${id}`, {method:'DELETE'});
+  tasks = tasks.filter(t=>t.id!==id); render(); updateStats();
+  showToast('Task deleted.','error');
+}
+
+// ── Modal ─────────────────────────────────────
+function openModal() {
+  document.getElementById('modal-title-text').textContent = 'New Task';
+  document.getElementById('edit-id').value = '';
+  document.getElementById('f-title').value = '';
+  document.getElementById('f-cat').value = 'Personal';
+  document.getElementById('f-pri').value = 'Medium';
+  document.getElementById('f-due').value = new Date().toISOString().split('T')[0];
+  document.getElementById('task-modal').classList.add('open');
+  document.getElementById('f-title').focus();
+}
+
+function openEdit(id) {
+  const t = tasks.find(x=>x.id===id);
+  if (!t) return;
+  document.getElementById('modal-title-text').textContent = 'Edit Task';
+  document.getElementById('edit-id').value = id;
+  document.getElementById('f-title').value = t.title;
+  document.getElementById('f-cat').value = t.category||'Personal';
+  document.getElementById('f-pri').value = t.priority||'Medium';
+  document.getElementById('f-due').value = t.due_date||'';
+  document.getElementById('task-modal').classList.add('open');
+}
+
+function closeModal() { document.getElementById('task-modal').classList.remove('open'); }
+
+async function saveTask() {
+  const title = document.getElementById('f-title').value.trim();
+  if (!title) { showToast('Please enter a title.','error'); return; }
+  const id = document.getElementById('edit-id').value;
+  const body = {
+    title,
+    category: document.getElementById('f-cat').value,
+    priority: document.getElementById('f-pri').value,
+    due_date: document.getElementById('f-due').value
+  };
+  const r = await fetch(id ? `/api/tasks/${id}` : '/api/tasks', {
+    method: id ? 'PUT' : 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  const d = await r.json();
+  if (d.success) { closeModal(); await load(); showToast(id?'Task updated!':'Task added! ✓'); }
+  else showToast(d.error||'Error','error');
+}
+
+document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
+load();
+</script>
+{% endblock %}
